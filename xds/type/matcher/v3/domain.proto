@@ -26,7 +26,10 @@ message ServerNameMatcher {
   message DomainMatcher {
     // A non-empty set of domain names with optional wildcards, e.g.
     // ``www.example.com``, ``*.com``, or ``*``.
-    repeated string domains = 1 [ (validate.rules).repeated = {min_items : 1} ];
+    repeated string domains = 1 [ (validate.rules).repeated = {
+      min_items : 1,
+      items {string {pattern : "^(\\*|(\\*\\.)?[^*.]+(\\.[^*.]+)*)$"}}
+    } ];
 
     // Match action to apply when the server name matches any of the domain
     // names in the matcher.

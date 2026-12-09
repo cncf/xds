@@ -204,6 +204,22 @@ func (m *ServerNameMatcher_DomainMatcher) validate(all bool) error {
 		errors = append(errors, err)
 	}
 
+	for idx, item := range m.GetDomains() {
+		_, _ = idx, item
+
+		if !_ServerNameMatcher_DomainMatcher_Domains_Pattern.MatchString(item) {
+			err := ServerNameMatcher_DomainMatcherValidationError{
+				field:  fmt.Sprintf("Domains[%v]", idx),
+				reason: "value does not match regex pattern \"^(\\\\*|(\\\\*\\\\.)?[^*.]+(\\\\.[^*.]+)*)$\"",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+
+	}
+
 	if all {
 		switch v := interface{}(m.GetOnMatch()).(type) {
 		case interface{ ValidateAll() error }:
@@ -313,3 +329,5 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = ServerNameMatcher_DomainMatcherValidationError{}
+
+var _ServerNameMatcher_DomainMatcher_Domains_Pattern = regexp.MustCompile("^(\\*|(\\*\\.)?[^*.]+(\\.[^*.]+)*)$")
