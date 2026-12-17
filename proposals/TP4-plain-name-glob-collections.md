@@ -3,7 +3,7 @@ TP4: Glob Collections for Plain (Non-xdstp) Resource Names
 * Author(s): wbpcode
 * Approver: TBD
 * Implemented in: Envoy (prototype in envoyproxy/envoy#49951)
-* Last updated: 2026-12-16
+* Last updated: 2026-12-17
 
 ## Abstract
 
@@ -39,8 +39,8 @@ This gap shows up in several Envoy and control-plane use cases:
    - Control planes must maintain dual naming schemes during migration.
 
 Allowing TP1 glob collection semantics on plain names decouples **collection support** from
-**federation (`xdstp://` authorities and context parameters)**, bridging the gap between
-conventional plain-name xDS and `xdstp://` without diverging from TP1's semantics.
+**federation (`xdstp://` authorities, directives, and dynamic parameters)**, bridging the gap
+between conventional plain-name xDS and `xdstp://` without diverging from TP1's semantics.
 
 ### Related Proposals:
 * [xRFC TP1: xDS Transport Next](TP1-xds-transport-next.md)
@@ -63,8 +63,8 @@ prefix denotes a **plain-name glob collection**:
 - `xdstp://` URIs continue to follow TP1 rules unchanged. A client must not mix a plain-name glob
   and an `xdstp://` glob for the same logical collection on the same stream.
 - Conceptually, `<prefix>/*` on a stream for resource type `T` can be viewed as the prefix-elided
-  short form of `xdstp://{authority}/{T}/<prefix>/*` (with no authority, context parameters, or
-  directives). Subscriptions that need federation, context parameters, or directives must use the
+  short form of `xdstp://{authority}/{T}/<prefix>/*` (with no authority, directives, or dynamic
+  parameters). Subscriptions that need federation, directives, or dynamic parameters must use the
   full `xdstp://` spelling.
 
 ### 2. Matching Semantics
@@ -95,13 +95,13 @@ If resources matching `<prefix>/*` are created later while the client remains su
 
 - **Legacy wildcard suppression:** Subscribing to `<prefix>/*` is an explicit non-empty
   subscription and disables legacy empty-list wildcard on the stream.
-- **Repeated subscribe:** Following base Delta xDS rules, if a client re-lists `<prefix>/*` in
-  `resource_names_subscribe`, the server must resend all current matching members (or list
-  `<prefix>/*` in `removed_resources` if empty).
-- **Combining `<prefix>/*` with exact names:** Follows the same rule as combining `*` with an
-  exact resource name: if a client is subscribed to both `<prefix>/*` and `<prefix>/<id>` and
-  unsubscribes from `<prefix>/<id>`, the server must respond with `<prefix>/<id>` in `resources`
-  (if it is still a member of `<prefix>/*`) or in `removed_resources` (if it no longer exists).
+- **Repeated subscribe:** Repeated subscriptions to `<prefix>/*` in `resource_names_subscribe`
+  follow base Delta xDS rules.
+- **Combining `<prefix>/*` with exact names:** Unlike legacy wildcard `*`, membership in
+  `<prefix>/*` is deterministic from the resource name prefix. If a client is subscribed to both
+  `<prefix>/*` and `<prefix>/<id>` and unsubscribes from `<prefix>/<id>`, the server does not need
+  to re-send `<prefix>/<id>`; the client retains `<prefix>/<id>` as long as it remains subscribed
+  to `<prefix>/*`.
 - **Unsubscribing from `<prefix>/*`:** The client sends `<prefix>/*` in
   `resource_names_unsubscribe`. The server stops pushing updates for resources matched solely by
   that glob.
@@ -110,46 +110,56 @@ If resources matching `<prefix>/*` are created later while the client remains su
   resources (`<prefix>/<id>`) in `initial_resource_versions`. The glob name `<prefix>/*` itself
   never holds a version and is never placed in `initial_resource_versions`.
 
-### 6. Backward Compatibility
+### 6. Validation and Backward Compatibility
 
-Treating plain resource names ending in `/*` as glob collections is technically a minor breaking
-change only if an existing deployment uses a literal resource name ending in `/*`. In practice,
-such names are exceedingly rare, and the feature is self-signaling: a client only sends
-`<prefix>/*` in `resource_names_subscribe` when it supports plain-name glob collections, so no
-additional `Node.client_features` negotiation is required.
+Individual resource names ending in `/*` are **disallowed**. Allowing an individual resource to be
+named `<prefix>/*` creates an unresolvable ambiguity on the wire: if a client subscribes to
+`<prefix>/*` and receives both an individual resource literally named `<prefix>/*` and
+`<prefix>/<id>`, the server cannot signal deletion of the individual `<prefix>/*` resource without
+sending `<prefix>/*` in `removed_resources`, which instructs the client to remove the entire
+collection (including `<prefix>/<id>`).
+
+To enforce this cleanly across both sides:
+
+- **Control plane:** Management servers must not serve individual resources whose names end in
+  `/*`, and treat any subscription ending in `/*` as a glob collection.
+- **Data plane:** In any configuration or dynamic/on-demand lookup expecting an individual resource
+  locator (e.g., on-demand VHDS), the client must reject locators ending in `/*`. In any
+  configuration expecting a glob collection locator, the client must reject locators not ending in
+  `/*` (unless plain-name list collections are supported in the future).
+
+With these restrictions in place, any existing deployment using an individual resource name ending
+in `/*` must rename that resource before upgrading either the data plane or the control plane to a
+version supporting this xRFC. For all other deployments, the feature is self-signaling: a client
+only sends `<prefix>/*` in `resource_names_subscribe` when it supports plain-name glob collections,
+so no additional `Node.client_features` negotiation is required.
 
 ## Rationale
 
 ### Why not require full `xdstp://` URIs?
-Federation (authorities), context parameters, and directives are orthogonal to collection
+Federation (authorities), directives, and dynamic parameters are orthogonal to collection
 subscriptions. Decoupling glob collections from `xdstp://` URIs allows existing Envoy control
 planes and production deployments to adopt TP1 collection semantics immediately without renaming
 resources or breaking existing configs and observability.
 
 ### Why not TP1 list collections (`CollectionEntry`) only?
 Plain-name list collections (`CollectionEntry`) are complementary and can also be supported without
-`xdstp://` names, particularly when collection members do not share a common prefix. However, glob
-collections (`<prefix>/*`) are much simpler to implement on both clients and control planes (for
-example, `go-control-plane` already parses `/*` prefix globs in `Subscription` and `LinearCache`)
-and map directly onto existing prefixed resource types like VHDS (`<route_config_name>/*`).
+`xdstp://` names, particularly when collection members do not share a common prefix; they are out
+of scope for this xRFC and can be addressed in a separate follow-up xRFC if needed. Glob collections
+(`<prefix>/*`) are much simpler to implement on both clients and control planes (for example,
+`go-control-plane` already parses `/*` prefix globs in `Subscription` and `LinearCache`) and map
+directly onto existing prefixed resource types like VHDS (`<route_config_name>/*`).
 
 ### Why mirror TP1 instead of defining a separate Envoy-only syntax?
 Reusing TP1's exact glob collection semantics (`/*` final segment, Delta-only, empty collection via
-`removed_resources`) avoids creating a competing subscription standard and ensures control-plane
-work is directly reusable if/when a deployment adopts full `xdstp://` URIs later.
+`removed_resources`) avoids creating a competing subscription standard, provides an incremental
+path to move toward `xdstp://` support in the future, and ensures control-plane work is directly
+reusable if/when a deployment adopts full `xdstp://` URIs later.
 
 ## Implementation
 
-1. **Envoy:** Prototype implementation in `envoyproxy/envoy#49951`.
+1. **Envoy:** Prototype implementation in envoyproxy/envoy#49951.
 2. **`go-control-plane`:** `/*` prefix-glob subscription tracking is already implemented in
-   `Subscription` and `LinearCache` (`envoyproxy/go-control-plane#1411`); follow-up work adds
+   `Subscription` and `LinearCache` (envoyproxy/go-control-plane#1411); follow-up work adds
    glob matching and empty-glob `removed_resources` signaling to `SnapshotCache`.
 3. **Istio / Envoy Gateway:** Can adopt `<prefix>/*` incrementally for VHDS and scoped collections.
-
-## Open issues
-
-1. **Matching depth:** Confirm that `<prefix>/*` matches strictly one level under `<prefix>/`
-   (no additional `/` in the member ID, consistent with TP1), or whether multi-segment suffixes
-   under `<prefix>/` should be permitted.
-2. **Plain-name list collections:** Decide whether plain-name TP1 list collections
-   (`CollectionEntry`) should be covered in a follow-up xRFC or bundled here.
