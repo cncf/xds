@@ -130,9 +130,7 @@ To enforce this cleanly across both sides:
 
 With these restrictions in place, any existing deployment using an individual resource name ending
 in `/*` must rename that resource before upgrading either the data plane or the control plane to a
-version supporting this xRFC. For all other deployments, the feature is self-signaling: a client
-only sends `<prefix>/*` in `resource_names_subscribe` when it supports plain-name glob collections,
-so no additional `Node.client_features` negotiation is required.
+version supporting this xRFC.
 
 ## Rationale
 
