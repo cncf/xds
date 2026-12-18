@@ -3,7 +3,7 @@ TP4: Glob Collections for Plain (Non-xdstp) Resource Names
 * Author(s): wbpcode
 * Approver: TBD
 * Implemented in: Envoy (prototype in envoyproxy/envoy#49951)
-* Last updated: 2026-12-17
+* Last updated: 2026-12-18
 
 ## Abstract
 
@@ -39,8 +39,8 @@ This gap shows up in several Envoy and control-plane use cases:
    - Control planes must maintain dual naming schemes during migration.
 
 Allowing TP1 glob collection semantics on plain names decouples **collection support** from
-**federation (`xdstp://` authorities, directives, and dynamic parameters)**, bridging the gap
-between conventional plain-name xDS and `xdstp://` without diverging from TP1's semantics.
+**federation (`xdstp://` authorities and directives)**, bridging the gap between conventional
+plain-name xDS and `xdstp://` without diverging from TP1's semantics.
 
 ### Related Proposals:
 * [xRFC TP1: xDS Transport Next](TP1-xds-transport-next.md)
@@ -63,9 +63,8 @@ prefix denotes a **plain-name glob collection**:
 - `xdstp://` URIs continue to follow TP1 rules unchanged. A client must not mix a plain-name glob
   and an `xdstp://` glob for the same logical collection on the same stream.
 - Conceptually, `<prefix>/*` on a stream for resource type `T` can be viewed as the prefix-elided
-  short form of `xdstp://{authority}/{T}/<prefix>/*` (with no authority, directives, or dynamic
-  parameters). Subscriptions that need federation, directives, or dynamic parameters must use the
-  full `xdstp://` spelling.
+  short form of `xdstp://{authority}/{T}/<prefix>/*` (with no authority or directives).
+  Subscriptions that need federation or directives must use the full `xdstp://` spelling.
 
 ### 2. Matching Semantics
 
@@ -93,10 +92,10 @@ If resources matching `<prefix>/*` are created later while the client remains su
 
 ### 5. Subscription Lifecycle, Reconnects, and Interaction with Exact Names
 
+All normal incremental xDS protocol semantics apply, except where noted below.
+
 - **Legacy wildcard suppression:** Subscribing to `<prefix>/*` is an explicit non-empty
   subscription and disables legacy empty-list wildcard on the stream.
-- **Repeated subscribe:** Repeated subscriptions to `<prefix>/*` in `resource_names_subscribe`
-  follow base Delta xDS rules.
 - **Combining `<prefix>/*` with exact names:** Unlike legacy wildcard `*`, membership in
   `<prefix>/*` is deterministic from the resource name prefix. If a client is subscribed to both
   `<prefix>/*` and `<prefix>/<id>` and unsubscribes from `<prefix>/<id>`, the server does not need
@@ -135,10 +134,10 @@ version supporting this xRFC.
 ## Rationale
 
 ### Why not require full `xdstp://` URIs?
-Federation (authorities), directives, and dynamic parameters are orthogonal to collection
-subscriptions. Decoupling glob collections from `xdstp://` URIs allows existing Envoy control
-planes and production deployments to adopt TP1 collection semantics immediately without renaming
-resources or breaking existing configs and observability.
+Federation (authorities) and directives are orthogonal to collection subscriptions. Decoupling glob
+collections from `xdstp://` URIs allows existing Envoy control planes and production deployments to
+adopt TP1 collection semantics immediately without renaming resources or breaking existing configs
+and observability.
 
 ### Why not TP1 list collections (`CollectionEntry`) only?
 Plain-name list collections (`CollectionEntry`) are complementary and can also be supported without
