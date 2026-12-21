@@ -3,7 +3,7 @@ TP4: Glob Collections for Plain (Non-xdstp) Resource Names
 * Author(s): wbpcode
 * Approver: TBD
 * Implemented in: Envoy (prototype in envoyproxy/envoy#49951)
-* Last updated: 2026-12-18
+* Last updated: 2026-12-21
 
 ## Abstract
 
@@ -59,7 +59,10 @@ prefix denotes a **plain-name glob collection**:
 - `<prefix>` is any non-empty string.
 - Bare `*` remains the standard top-level wildcard subscription as defined in the base xDS
   transport protocol.
-- An empty prefix (`/*`) or mid-path wildcard (`a/*/b`) is **not** a glob collection.
+- An empty prefix (`/*`) is **invalid**: clients must not subscribe to `/*`, and servers must
+  reject it.
+- A mid-path wildcard (`a/*/b`) is **not** a glob collection (it is treated as an ordinary exact
+  resource name).
 - `xdstp://` URIs continue to follow TP1 rules unchanged. A client must not mix a plain-name glob
   and an `xdstp://` glob for the same logical collection on the same stream.
 - Conceptually, `<prefix>/*` on a stream for resource type `T` can be viewed as the prefix-elided
@@ -69,8 +72,8 @@ prefix denotes a **plain-name glob collection**:
 ### 2. Matching Semantics
 
 `<prefix>/*` matches member resources whose name has `<prefix>/` followed by a single resource
-identifier segment (matching TP1's final-segment glob rule, i.e., stripping the last `/` segment
-yields `<prefix>`).
+identifier segment (i.e., no additional `/` in `<id>`, so stripping the last `/` segment yields
+`<prefix>`, consistent with TP1's glob collection examples).
 
 The server returns each matched member resource under its own plain resource name (e.g.,
 `<prefix>/<id>`).
@@ -80,12 +83,18 @@ The server returns each matched member resource under its own plain resource nam
 Plain-name glob collections are supported in **Delta (Incremental) xDS only**, matching TP1 glob
 collections. They are not supported in SotW xDS.
 
-### 4. Empty Collection Readiness (TP1 Parity)
+### 4. Empty Collection Readiness and Removal (TP1 Parity)
 
 Consistent with TP1, if no resources currently exist in the glob collection `<prefix>/*`, the
 management server must reply with a `DeltaDiscoveryResponse` in which `<prefix>/*` is listed in
 `removed_resources`. This provides an unambiguous per-collection readiness signal on shared ADS
 streams.
+
+Upon receiving `<prefix>/*` in `removed_resources`, the client must drop all member resources it
+currently holds under `<prefix>/` (except any retained by an independent exact-name subscription)
+and treat the collection as empty/ready. To remove resources from a non-empty collection, the
+server may remove individual members by name (`<prefix>/<id>`) or list `<prefix>/*` in
+`removed_resources` to clear the entire collection at once.
 
 If resources matching `<prefix>/*` are created later while the client remains subscribed to
 `<prefix>/*`, the server pushes them in subsequent `DeltaDiscoveryResponse` messages.
@@ -121,7 +130,8 @@ collection (including `<prefix>/<id>`).
 To enforce this cleanly across both sides:
 
 - **Control plane:** Management servers must not serve individual resources whose names end in
-  `/*`, and treat any subscription ending in `/*` as a glob collection.
+  `/*`, must reject subscriptions to `/*`, and treat any subscription `<prefix>/*` with a non-empty
+  `<prefix>` as a glob collection.
 - **Data plane:** In any configuration or dynamic/on-demand lookup expecting an individual resource
   locator (e.g., on-demand VHDS), the client must reject locators ending in `/*`. In any
   configuration expecting a glob collection locator, the client must reject locators not ending in
