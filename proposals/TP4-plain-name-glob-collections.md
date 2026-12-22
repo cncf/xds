@@ -3,7 +3,7 @@ TP4: Glob Collections for Plain (Non-xdstp) Resource Names
 * Author(s): wbpcode
 * Approver: TBD
 * Implemented in: Envoy (prototype in envoyproxy/envoy#49951)
-* Last updated: 2026-12-21
+* Last updated: 2026-12-22
 
 ## Abstract
 
@@ -72,8 +72,8 @@ prefix denotes a **plain-name glob collection**:
 ### 2. Matching Semantics
 
 `<prefix>/*` matches member resources whose name has `<prefix>/` followed by a single resource
-identifier segment (i.e., no additional `/` in `<id>`, so stripping the last `/` segment yields
-`<prefix>`, consistent with TP1's glob collection examples).
+identifier segment (matching TP1's one-level glob rule, i.e., no additional `/` in `<id>`, so
+stripping the last `/` segment yields `<prefix>`).
 
 The server returns each matched member resource under its own plain resource name (e.g.,
 `<prefix>/<id>`).
@@ -141,6 +141,12 @@ With these restrictions in place, any existing deployment using an individual re
 in `/*` must rename that resource before upgrading either the data plane or the control plane to a
 version supporting this xRFC.
 
+As in TP1, clients are expected to have knowledge ahead of time (via out-of-band configuration or
+deployment rollout) on whether their management server supports plain-name glob collections before
+subscribing to `<prefix>/*`. A Delta server without TP4 support treats `<prefix>/*` as an ordinary
+non-existent resource name and replies with `<prefix>/*` in `removed_resources`, which a TP4
+client would otherwise interpret as a valid empty collection.
+
 ## Rationale
 
 ### Why not require full `xdstp://` URIs?
@@ -154,8 +160,9 @@ Plain-name list collections (`CollectionEntry`) are complementary and can also b
 `xdstp://` names, particularly when collection members do not share a common prefix; they are out
 of scope for this xRFC and can be addressed in a separate follow-up xRFC if needed. Glob collections
 (`<prefix>/*`) are much simpler to implement on both clients and control planes (for example,
-`go-control-plane` already parses `/*` prefix globs in `Subscription` and `LinearCache`) and map
-directly onto existing prefixed resource types like VHDS (`<route_config_name>/*`).
+`go-control-plane` already has initial `/*` prefix-glob support in `Subscription` and
+`LinearCache`, though with some differences noted below) and map directly onto existing prefixed
+resource types like VHDS (`<route_config_name>/*`).
 
 ### Why mirror TP1 instead of defining a separate Envoy-only syntax?
 Reusing TP1's exact glob collection semantics (`/*` final segment, Delta-only, empty collection via
@@ -166,7 +173,10 @@ reusable if/when a deployment adopts full `xdstp://` URIs later.
 ## Implementation
 
 1. **Envoy:** Prototype implementation in envoyproxy/envoy#49951.
-2. **`go-control-plane`:** `/*` prefix-glob subscription tracking is already implemented in
-   `Subscription` and `LinearCache` (envoyproxy/go-control-plane#1411); follow-up work adds
-   glob matching and empty-glob `removed_resources` signaling to `SnapshotCache`.
+2. **`go-control-plane`:** Initial `/*` prefix-glob subscription tracking exists in `Subscription`
+   and `LinearCache` (envoyproxy/go-control-plane#1411), which currently uses `strings.HasPrefix`
+   (matching multiple levels), allows prefix matching on SotW, and treats `/*` as prefix `/`.
+   Follow-up work is needed to align `Subscription`/`LinearCache` with TP4 (strict one-level
+   matching, Delta-only enforcement, rejecting `/*`, and empty-glob `removed_resources` signaling)
+   and to add glob collection support to `SnapshotCache`.
 3. **Istio / Envoy Gateway:** Can adopt `<prefix>/*` incrementally for VHDS and scoped collections.

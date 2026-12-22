@@ -400,6 +400,12 @@ Globs can exist in arbitrary path locations, e.g.
 `xdstp://some-authority/envoy.config.listener.v3.Listener/some/longer/path/*`.
 Multiple globs may be subscribed to in a `DeltaDiscoveryRequest`.
 
+A glob collection URL ending in `/*` matches strictly one path segment under the
+glob prefix (i.e. no additional `/` in the matched resource identifier segment).
+For example, `xdstp://some-authority/envoy.config.listener.v3.Listener/foo/*`
+matches `xdstp://some-authority/envoy.config.listener.v3.Listener/foo/bar`, but
+not `xdstp://some-authority/envoy.config.listener.v3.Listener/foo/bar/baz`.
+
 Since each resource returned is subject to independent update via delta xDS and
 there is no explicit collection directory to update, glob collections are highly
 scalable. For example, consider a collection of 10k resources and the addition
@@ -410,7 +416,20 @@ server to client, as well as the additional new resource.
 
 If no resources are present in the glob collection, the server should reply with a
 `DeltaDiscoveryResponse` in which the glob collection URL is specified in
-`removed_resources`.
+`removed_resources`. Upon receiving a glob collection URL in `removed_resources`,
+the client must drop all member resources it currently holds for that glob
+collection (except any retained by an independent exact-name subscription) and
+treat the collection as empty/ready. To remove resources from a non-empty glob
+collection, the server may remove individual members by name or specify the glob
+collection URL in `removed_resources` to clear the entire collection at once.
+
+Individual `xdstp://` resource names (URNs) must not end in `/*`. As noted in
+the URN grammar above, URNs do not include globs; allowing an individual
+resource name to end in `/*` would create an unresolvable ambiguity in
+`removed_resources` between deleting that individual resource and removing the
+entire glob collection. Management servers must not serve individual resources
+whose names end in `/*`, and clients must reject `/*` where an individual
+resource locator is expected.
 
 As with list collections, context parameters in the request must be matched in
 responses. A request for
