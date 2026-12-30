@@ -45,9 +45,9 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_ORCALOADREPORT'].fields_by_name['mem_utilization']._loaded_options = None
   _globals['_ORCALOADREPORT'].fields_by_name['mem_utilization']._serialized_options = b'\372B\024\022\022\031\000\000\000\000\000\000\360?)\000\000\000\000\000\000\000\000\272H\024\022\022\031\000\000\000\000\000\000\360?)\000\000\000\000\000\000\000\000'
   _globals['_ORCALOADREPORT'].fields_by_name['rps']._loaded_options = None
+  _globals['_ORCALOADREPORT'].fields_by_name['rps']._serialized_options = b'\030\001'
   _globals['_ORCALOADREPORT'].fields_by_name['request_cost']._loaded_options = None
   _globals['_ORCALOADREPORT'].fields_by_name['request_cost']._serialized_options = b'\372B\020\232\001\r*\013\022\t)\000\000\000\000\000\000\000\000\272H\020\232\001\r*\013\022\t)\000\000\000\000\000\000\000\000'
-  _globals['_ORCALOADREPORT'].fields_by_name['rps']._serialized_options = b'\030\001'
   _globals['_ORCALOADREPORT'].fields_by_name['utilization']._loaded_options = None
   _globals['_ORCALOADREPORT'].fields_by_name['utilization']._serialized_options = b'\372B\031\232\001\026*\024\022\022\031\000\000\000\000\000\000\360?)\000\000\000\000\000\000\000\000\272H\031\232\001\026*\024\022\022\031\000\000\000\000\000\000\360?)\000\000\000\000\000\000\000\000'
   _globals['_ORCALOADREPORT'].fields_by_name['rps_fractional']._loaded_options = None
