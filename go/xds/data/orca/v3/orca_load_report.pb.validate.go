@@ -81,7 +81,33 @@ func (m *OrcaLoadReport) validate(all bool) error {
 
 	// no validation rules for Rps
 
-	// no validation rules for RequestCost
+	{
+		sorted_keys := make([]string, len(m.GetRequestCost()))
+		i := 0
+		for key := range m.GetRequestCost() {
+			sorted_keys[i] = key
+			i++
+		}
+		sort.Slice(sorted_keys, func(i, j int) bool { return sorted_keys[i] < sorted_keys[j] })
+		for _, key := range sorted_keys {
+			val := m.GetRequestCost()[key]
+			_ = val
+
+			// no validation rules for RequestCost[key]
+
+			if val < 0 {
+				err := OrcaLoadReportValidationError{
+					field:  fmt.Sprintf("RequestCost[%v]", key),
+					reason: "value must be greater than or equal to 0",
+				}
+				if !all {
+					return err
+				}
+				errors = append(errors, err)
+			}
+
+		}
+	}
 
 	{
 		sorted_keys := make([]string, len(m.GetUtilization()))
